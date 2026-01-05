@@ -11,10 +11,14 @@ if (!($_SESSION['logat'] ?? false)) {
 }
 
 $id_utilizator = $_SESSION['id_utilizator'];
+$eroare = '';
+$succes = '';
+
+// Obținere ID rețetă din URL
 $id_reteta = $_GET['id'] ?? null;
 
 if (!$id_reteta || !is_numeric($id_reteta)) {
-    header('Location: profil.php');
+    header('Location: lista_retete.php');
     exit;
 }
 
@@ -26,17 +30,14 @@ try {
     $reteta = $stmt->fetch();
     
     if (!$reteta) {
-        header('Location: profil.php');
+        header('Location: lista_retete.php');
         exit;
     }
 } catch (\PDOException $e) {
     die('Eroare bază de date: ' . $e->getMessage());
 }
 
-$eroare = '';
-$succes = '';
-
-// Procesare formular de editare
+// Procesare formular
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $titlu = $_POST['titlu'] ?? '';
     $descriere = $_POST['descriere'] ?? '';
@@ -45,28 +46,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $timp_preparare = $_POST['timp_preparare'] ?? '';
     $portii = $_POST['portii'] ?? '';
     $dificultate = $_POST['dificultate'] ?? '';
-    $status = $_POST['status'] ?? '';
     
-    // Validare date introduse
-    if (empty($titlu) || empty($descriere) || empty($ingrediente) || empty($mod_preparare)) {
-        $eroare = 'Toate câmpurile sunt obligatorii!';
-    } elseif (strlen($titlu) < 5) {
-        $eroare = 'Titlul trebuie să conțină cel puțin 5 caractere!';
-    } elseif (strlen($descriere) < 20) {
-        $eroare = 'Descrierea trebuie să conțină cel puțin 20 caractere!';
-    } elseif (!is_numeric($timp_preparare) || $timp_preparare < 1) {
-        $eroare = 'Timp de preparare invalid!';
-    } elseif (!is_numeric($portii) || $portii < 1) {
-        $eroare = 'Număr de porții invalid!';
+    // Validare
+    if (empty($titlu)) {
+        $eroare = 'Titlul rețetei este obligatoriu!';
+    } elseif (empty($descriere)) {
+        $eroare = 'Descrierea este obligatorie!';
+    } elseif (empty($ingrediente)) {
+        $eroare = 'Ingredientele sunt obligatorii!';
+    } elseif (empty($mod_preparare)) {
+        $eroare = 'Modul de preparare este obligatoriu!';
+    } elseif (empty($timp_preparare) || !is_numeric($timp_preparare)) {
+        $eroare = 'Timpul de preparare trebuie să fie un număr!';
+    } elseif (empty($portii) || !is_numeric($portii)) {
+        $eroare = 'Numărul de porții trebuie să fie un număr!';
+    } elseif (empty($dificultate) || !in_array($dificultate, ['usoara', 'medie', 'grea'])) {
+        $eroare = 'Dificultate nevalidă!';
     } else {
         try {
             // Actualizare rețetă
-            $sql_update = "UPDATE lista_retete SET titlu = ?, descriere = ?, ingrediente = ?, mod_preparare = ?, timp_preparare = ?, portii = ?, dificultate = ?, status = ? WHERE id = ? AND id_utilizator = ?";
-            $stmt_update = $pdo->prepare($sql_update);
-            $stmt_update->execute([$titlu, $descriere, $ingrediente, $mod_preparare, $timp_preparare, $portii, $dificultate, $status, $id_reteta, $id_utilizator]);
+            $sql = "UPDATE lista_retete 
+                    SET titlu = ?, descriere = ?, ingrediente = ?, mod_preparare = ?, 
+                        timp_preparare = ?, portii = ?, dificultate = ? 
+                    WHERE id = ? AND id_utilizator = ?";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$titlu, $descriere, $ingrediente, $mod_preparare, $timp_preparare, $portii, $dificultate, $id_reteta, $id_utilizator]);
             
-            $succes = 'Rețetă actualizată cu succes! Vă redirectez...';
-            header('Refresh: 2; URL=profil.php');
+            $succes = 'Rețeta a fost actualizată cu succes!';
+            header('Refresh: 2; URL=vizualizare_reteta.php?id=' . $id_reteta);
         } catch (\PDOException $e) {
             $eroare = 'Eroare bază de date: ' . $e->getMessage();
         }
@@ -79,299 +86,425 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Editează Rețetă</title>
+    <title>Editare Rețetă - RecipeHub</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
+
+        :root {
+            --primary: #1a472a;
+            --primary-light: #2d5a3d;
+            --accent: #e8743b;
+            --accent-light: #f5a96d;
+            --light-bg: #faf8f3;
+            --white: #ffffff;
+            --dark-text: #1a1a1a;
+            --light-text: #6b7280;
+            --border-color: #e5ddd0;
         }
-        
-        .header {
-            background: white;
-            padding: 15px 20px;
-            border-radius: 10px;
-            margin-bottom: 30px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--light-bg);
+            color: var(--dark-text);
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        /* Header */
+        header {
+            background: var(--white);
+            padding: 20px 0;
+            box-shadow: 0 2px 10px rgba(26, 71, 42, 0.08);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
-        
-        .header h1 {
-            color: #333;
-            font-size: 24px;
+
+        .logo {
+            font-family: 'Playfair Display', serif;
+            font-size: 28px;
+            font-weight: 800;
+            color: var(--primary);
+            text-decoration: none;
         }
-        
-        .header a {
-            color: #667eea;
+
+        .nav-links {
+            display: flex;
+            gap: 30px;
+            align-items: center;
+        }
+
+        .nav-links a {
+            color: var(--dark-text);
             text-decoration: none;
             font-weight: 600;
+            transition: color 0.3s ease;
         }
-        
-        .container-form {
+
+        .nav-links a:hover {
+            color: var(--accent);
+        }
+
+        .logout-btn {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            transition: all 0.3s ease;
+        }
+
+        .logout-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(26, 71, 42, 0.2);
+        }
+
+        /* Hero */
+        .hero {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--white);
+            margin-bottom: 40px;
+        }
+
+        .hero h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: 42px;
+            margin-bottom: 10px;
+            font-weight: 800;
+        }
+
+        /* Container */
+        .container {
             max-width: 800px;
             margin: 0 auto;
+            padding: 0 20px 40px;
         }
-        
-        .card-form {
-            background: white;
+
+        /* Form */
+        .form-card {
+            background: var(--white);
+            border-radius: 16px;
             padding: 40px;
-            border-radius: 10px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            box-shadow: 0 4px 15px rgba(26, 71, 42, 0.08);
+            border: 1px solid var(--border-color);
+            margin-bottom: 40px;
         }
-        
-        h2 {
-            text-align: center;
-            color: #333;
-            margin-bottom: 30px;
-            font-size: 26px;
-        }
-        
+
         .form-group {
-            margin-bottom: 20px;
+            margin-bottom: 25px;
         }
-        
+
+        .form-group:last-child {
+            margin-bottom: 0;
+        }
+
         label {
             display: block;
             margin-bottom: 8px;
-            color: #555;
+            color: var(--dark-text);
             font-weight: 600;
+            font-size: 14px;
         }
-        
+
         input[type="text"],
         input[type="number"],
         textarea,
         select {
             width: 100%;
-            padding: 12px;
-            border: 1px solid #ddd;
-            border-radius: 5px;
+            padding: 12px 16px;
+            border: 2px solid var(--border-color);
+            border-radius: 10px;
             font-size: 14px;
-            font-family: inherit;
-            transition: border-color 0.3s;
+            transition: all 0.3s ease;
+            font-family: 'Poppins', sans-serif;
+            resize: vertical;
         }
-        
+
         input[type="text"]:focus,
         input[type="number"]:focus,
         textarea:focus,
         select:focus {
             outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 5px rgba(102, 126, 234, 0.3);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(232, 116, 59, 0.1);
         }
-        
+
         textarea {
-            resize: vertical;
             min-height: 120px;
+            line-height: 1.5;
         }
-        
-        .form-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
+
+        .textarea-info {
+            font-size: 12px;
+            color: var(--light-text);
+            margin-top: 8px;
+            font-style: italic;
         }
-        
-        @media (max-width: 600px) {
-            .form-row {
-                grid-template-columns: 1fr;
-            }
+
+        .error {
+            background-color: #fef1f0;
+            color: #92260e;
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 4px solid var(--accent);
+            font-size: 14px;
+            font-weight: 500;
         }
-        
+
+        .success {
+            background-color: #f0f9f6;
+            color: #1a472a;
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 4px solid var(--primary);
+            font-size: 14px;
+            font-weight: 500;
+        }
+
         .button-group {
             display: flex;
             gap: 15px;
             margin-top: 30px;
             flex-wrap: wrap;
         }
-        
+
         button,
-        .btn-cancel {
+        .btn-back {
             flex: 1;
+            min-width: 150px;
             padding: 14px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
             border: none;
-            border-radius: 5px;
+            border-radius: 10px;
             font-size: 16px;
-            font-weight: 600;
+            font-weight: 700;
             cursor: pointer;
-            transition: transform 0.2s;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             text-decoration: none;
-            display: inline-block;
-            text-align: center;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
         }
-        
-        button:hover,
-        .btn-cancel:hover {
+
+        button[type="submit"] {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            box-shadow: 0 8px 20px rgba(26, 71, 42, 0.2);
+        }
+
+        button[type="submit"]:hover {
             transform: translateY(-2px);
+            box-shadow: 0 12px 30px rgba(26, 71, 42, 0.3);
         }
-        
-        button:active {
+
+        button[type="submit"]:active {
             transform: translateY(0);
         }
-        
-        .btn-cancel {
-            background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);
+
+        .btn-back {
+            background: var(--light-bg);
+            color: var(--primary);
+            border: 2px solid var(--border-color);
         }
-        
-        .alert {
-            padding: 12px;
-            border-radius: 5px;
-            margin-bottom: 20px;
+
+        .btn-back:hover {
+            background: var(--border-color);
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .form-row .form-group {
+            margin-bottom: 0;
+        }
+
+        /* Footer */
+        footer {
+            background: var(--primary);
+            color: var(--white);
             text-align: center;
-            font-weight: 500;
+            padding: 30px 20px;
+            margin-top: 60px;
         }
-        
-        .alert-eroare {
-            background-color: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-        }
-        
-        .alert-succes {
-            background-color: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-        }
-        
-        .hint {
-            font-size: 12px;
-            color: #999;
-            margin-top: 5px;
+
+        @media (max-width: 768px) {
+            .hero h1 {
+                font-size: 28px;
+            }
+
+            .form-card {
+                padding: 20px;
+            }
+
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+
+            .button-group {
+                flex-direction: column;
+            }
+
+            .nav-links {
+                gap: 15px;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>Editează Rețetă</h1>
-        <a href="profil.php">Înapoi la Profil</a>
+    <!-- Header -->
+    <header>
+        <div class="header-content">
+            <a href="index.php" class="logo"><i class="fas fa-utensils"></i> RecipeHub</a>
+            <nav class="nav-links">
+                <a href="index.php">Acasă</a>
+                <a href="lista_retete.php">Rețete</a>
+                <a href="adauga_reteta.php">Adauga Rețetă</a>
+                <a href="profil.php">Profilul Meu</a>
+                <a href="logout.php" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Delogare</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Hero -->
+    <div class="hero">
+        <h1><i class="fas fa-edit"></i> Editare Rețetă</h1>
     </div>
-    
-    <div class="container-form">
-        <div class="card-form">
-            <h2>Modifică Rețeta</h2>
-            
+
+    <!-- Main Content -->
+    <div class="container">
+        <div class="form-card">
+            <!-- Afișare eroare -->
             <?php if (!empty($eroare)): ?>
-                <div class="alert alert-eroare">
-                    <?php echo htmlspecialchars($eroare); ?>
-                </div>
+                <div class="error"><i class="fas fa-exclamation-circle"></i> <?php echo $eroare; ?></div>
             <?php endif; ?>
-            
+
+            <!-- Afișare succes -->
             <?php if (!empty($succes)): ?>
-                <div class="alert alert-succes">
-                    <?php echo htmlspecialchars($succes); ?>
-                </div>
+                <div class="success"><i class="fas fa-check-circle"></i> <?php echo $succes; ?></div>
             <?php endif; ?>
-            
-            <form method="POST" action="editeaza_reteta.php?id=<?php echo $id_reteta; ?>">
+
+            <!-- Formular -->
+            <form method="POST">
                 <div class="form-group">
-                    <label for="titlu">Titlu Rețetă:</label>
+                    <label for="titlu"><i class="fas fa-heading"></i> Titlul Rețetei *</label>
                     <input 
                         type="text" 
                         id="titlu" 
                         name="titlu" 
                         required 
-                        placeholder="Ex: Prăjitură Mousse cu Ciocolată"
-                        value="<?php echo htmlspecialchars($reteta['titlu']); ?>"
+                        placeholder="ex: Salată Cezar"
+                        value="<?php echo htmlspecialchars($_POST['titlu'] ?? $reteta['titlu']); ?>"
                     >
-                    <div class="hint">Minim 5 caractere</div>
                 </div>
-                
+
                 <div class="form-group">
-                    <label for="descriere">Descriere:</label>
+                    <label for="descriere"><i class="fas fa-file-alt"></i> Descriere *</label>
                     <textarea 
                         id="descriere" 
                         name="descriere" 
                         required 
-                        placeholder="Descriere detaliată a rețetei..."
-                    ><?php echo htmlspecialchars($reteta['descriere']); ?></textarea>
-                    <div class="hint">Minim 20 caractere</div>
+                        placeholder="Descrie rețeta ta..."
+                    ><?php echo htmlspecialchars($_POST['descriere'] ?? $reteta['descriere']); ?></textarea>
+                    <div class="textarea-info">Descrie pe scurt rețeta și ce o face specială.</div>
                 </div>
-                
+
                 <div class="form-group">
-                    <label for="ingrediente">Ingrediente:</label>
+                    <label for="ingrediente"><i class="fas fa-list"></i> Ingrediente *</label>
                     <textarea 
                         id="ingrediente" 
                         name="ingrediente" 
                         required 
-                        placeholder="Fiecare ingredient pe o linie nouă"
-                    ><?php echo htmlspecialchars($reteta['ingrediente']); ?></textarea>
-                    <div class="hint">Lista ingredientelor (fiecare pe o linie nouă)</div>
+                        placeholder="Adauga ingrediente (câte una pe linie)"
+                    ><?php echo htmlspecialchars($_POST['ingrediente'] ?? $reteta['ingrediente']); ?></textarea>
+                    <div class="textarea-info">Adauga fiecare ingredient pe o linie nouă.</div>
                 </div>
-                
+
                 <div class="form-group">
-                    <label for="mod_preparare">Mod de Preparare:</label>
+                    <label for="mod_preparare"><i class="fas fa-book"></i> Mod de Preparare *</label>
                     <textarea 
                         id="mod_preparare" 
                         name="mod_preparare" 
                         required 
-                        placeholder="Pași de preparare (fiecare pas pe o linie nouă)"
-                    ><?php echo htmlspecialchars($reteta['mod_preparare']); ?></textarea>
-                    <div class="hint">Descrierea pașilor de preparare</div>
+                        placeholder="Adauga pașii de preparare (câte unu pe linie)"
+                    ><?php echo htmlspecialchars($_POST['mod_preparare'] ?? $reteta['mod_preparare']); ?></textarea>
+                    <div class="textarea-info">Descrie fiecare pas al preparării pe o linie nouă.</div>
                 </div>
-                
+
                 <div class="form-row">
                     <div class="form-group">
-                        <label for="timp_preparare">Timp de Preparare (minute):</label>
+                        <label for="timp_preparare"><i class="fas fa-hourglass-end"></i> Timp de Preparare (min) *</label>
                         <input 
                             type="number" 
                             id="timp_preparare" 
                             name="timp_preparare" 
                             required 
+                            placeholder="30"
                             min="1"
-                            placeholder="Ex: 30"
-                            value="<?php echo $reteta['timp_preparare']; ?>"
+                            value="<?php echo htmlspecialchars($_POST['timp_preparare'] ?? $reteta['timp_preparare']); ?>"
                         >
                     </div>
-                    
+
                     <div class="form-group">
-                        <label for="portii">Numărul de Porții:</label>
+                        <label for="portii"><i class="fas fa-users"></i> Numărul de Porții *</label>
                         <input 
                             type="number" 
                             id="portii" 
                             name="portii" 
                             required 
+                            placeholder="4"
                             min="1"
-                            placeholder="Ex: 4"
-                            value="<?php echo $reteta['portii']; ?>"
+                            value="<?php echo htmlspecialchars($_POST['portii'] ?? $reteta['portii']); ?>"
                         >
                     </div>
-                </div>
-                
-                <div class="form-row">
+
                     <div class="form-group">
-                        <label for="dificultate">Nivel de Dificultate:</label>
+                        <label for="dificultate"><i class="fas fa-chart-line"></i> Dificultate *</label>
                         <select id="dificultate" name="dificultate" required>
-                            <option value="">-- Selectează dificultatea --</option>
-                            <option value="usoara" <?php echo $reteta['dificultate'] === 'usoara' ? 'selected' : ''; ?>>Ușoară</option>
-                            <option value="medie" <?php echo $reteta['dificultate'] === 'medie' ? 'selected' : ''; ?>>Medie</option>
-                            <option value="grea" <?php echo $reteta['dificultate'] === 'grea' ? 'selected' : ''; ?>>Grea</option>
-                        </select>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="status">Status:</label>
-                        <select id="status" name="status" required>
-                            <option value="publicata" <?php echo $reteta['status'] === 'publicata' ? 'selected' : ''; ?>>Publicată</option>
-                            <option value="nepublicata" <?php echo $reteta['status'] === 'nepublicata' ? 'selected' : ''; ?>>Nepublicată</option>
+                            <option value="">Selectează dificultate</option>
+                            <option value="usoara" <?php echo (($_POST['dificultate'] ?? $reteta['dificultate']) === 'usoara') ? 'selected' : ''; ?>>Ușoară</option>
+                            <option value="medie" <?php echo (($_POST['dificultate'] ?? $reteta['dificultate']) === 'medie') ? 'selected' : ''; ?>>Medie</option>
+                            <option value="grea" <?php echo (($_POST['dificultate'] ?? $reteta['dificultate']) === 'grea') ? 'selected' : ''; ?>>Grea</option>
                         </select>
                     </div>
                 </div>
-                
+
                 <div class="button-group">
-                    <button type="submit">Salvează Modificări</button>
-                    <a href="profil.php" class="btn-cancel">Anulează</a>
+                    <button type="submit"><i class="fas fa-save"></i> Salveaza Modificări</button>
+                    <a href="vizualizare_reteta.php?id=<?php echo $id_reteta; ?>" class="btn-back"><i class="fas fa-arrow-left"></i> Anulează</a>
                 </div>
             </form>
         </div>
     </div>
+
+    <!-- Footer -->
+    <footer>
+        <p>&copy; 2025 RecipeHub - Partajează-ți rețetele preferate</p>
+    </footer>
 </body>
 </html>

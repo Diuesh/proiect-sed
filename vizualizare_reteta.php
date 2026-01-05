@@ -5,10 +5,8 @@ session_start();
 require_once 'conexiune.php';
 
 // Verificare dacă utilizatorul este logat
-if (!($_SESSION['logat'] ?? false)) {
-    header('Location: login.php');
-    exit;
-}
+$utilizator_logat = $_SESSION['logat'] ?? false;
+$id_utilizator = $_SESSION['id_utilizator'] ?? null;
 
 // Obținere ID rețetă din URL
 $id_reteta = $_GET['id'] ?? null;
@@ -20,8 +18,7 @@ if (!$id_reteta || !is_numeric($id_reteta)) {
 
 try {
     // Preluare date rețetă
-    $sql = "SELECT r.* FROM lista_retete r 
-            WHERE r.id = ? AND r.status = 'publicata'";
+    $sql = "SELECT r.* FROM lista_retete r WHERE r.id = ?";
     $stmt = $pdo->prepare($sql);
     $stmt->execute([$id_reteta]);
     $reteta = $stmt->fetch();
@@ -37,22 +34,49 @@ try {
     $stmt_autor->execute([$reteta['id_utilizator']]);
     $autor = $stmt_autor->fetch();
     
-    $reteta['autor'] = $autor['nume'];
+    $reteta['autor'] = $autor['nume'] ?? 'Necunoscut';
     
     // Verificare dacă utilizatorul curent este autorul
-    $este_autor = ($reteta['id_utilizator'] == $_SESSION['id_utilizator']);
+    $este_autor = ($id_utilizator && $reteta['id_utilizator'] == $id_utilizator);
     
     // Verificare dacă rețeta este în favorite
-    $sql_favorite = "SELECT COUNT(*) as count FROM favorite WHERE id_utilizator = ? AND id_reteta = ?";
-    $stmt_favorite = $pdo->prepare($sql_favorite);
-    $stmt_favorite->execute([$_SESSION['id_utilizator'], $id_reteta]);
-    $favorite_count = $stmt_favorite->fetch();
-    $este_favorita = ($favorite_count['count'] > 0);
+    $este_favorita = false;
+    if ($id_utilizator) {
+        $sql_favorite = "SELECT COUNT(*) as count FROM favorite WHERE id_utilizator = ? AND id_reteta = ?";
+        $stmt_favorite = $pdo->prepare($sql_favorite);
+        $stmt_favorite->execute([$id_utilizator, $id_reteta]);
+        $favorite_count = $stmt_favorite->fetch();
+        $este_favorita = ($favorite_count['count'] > 0);
+    }
+    
 } catch (\PDOException $e) {
     die('Eroare bază de date: ' . $e->getMessage());
 }
 
-// Funcție pentru formatare dificultate cu culoare
+// Procesare adăugare în favorite
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) === 'adauga_favorit') {
+    if (!$utilizator_logat) {
+        header('Location: login.php');
+        exit;
+    }
+    
+    try {
+        if (!$este_favorita) {
+            $sql = "INSERT INTO favorite (id_utilizator, id_reteta) VALUES (?, ?)";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$id_utilizator, $id_reteta]);
+            $este_favorita = true;
+        } else {
+            $sql = "DELETE FROM favorite WHERE id_utilizator = ? AND id_reteta = ?";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$id_utilizator, $id_reteta]);
+            $este_favorita = false;
+        }
+    } catch (\PDOException $e) {
+        // Ignorare eroare
+    }
+}
+
 function getDificultateColor($dificultate) {
     $culori = [
         'usoara' => '#28a745',
@@ -61,16 +85,6 @@ function getDificultateColor($dificultate) {
     ];
     return $culori[$dificultate] ?? '#6c757d';
 }
-
-// Funcție pentru formatare dificultate text
-function getDificultateText($dificultate) {
-    $texte = [
-        'usoara' => 'Ușoară',
-        'medie' => 'Medie',
-        'grea' => 'Grea'
-    ];
-    return $texte[$dificultate] ?? $dificultate;
-}
 ?>
 
 <!DOCTYPE html>
@@ -78,740 +92,531 @@ function getDificultateText($dificultate) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo htmlspecialchars($reteta['titlu']); ?> - Rețete</title>
+    <title><?php echo htmlspecialchars($reteta['titlu']); ?> - RecipeHub</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
+
+        :root {
+            --primary: #1a472a;
+            --primary-light: #2d5a3d;
+            --accent: #e8743b;
+            --accent-light: #f5a96d;
+            --light-bg: #faf8f3;
+            --white: #ffffff;
+            --dark-text: #1a1a1a;
+            --light-text: #6b7280;
+            --border-color: #e5ddd0;
         }
-        
-        .header {
-            background: white;
-            padding: 15px 20px;
-            border-radius: 10px;
-            margin-bottom: 30px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--light-bg);
+            color: var(--dark-text);
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        /* Header */
+        header {
+            background: var(--white);
+            padding: 20px 0;
+            box-shadow: 0 2px 10px rgba(26, 71, 42, 0.08);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
-        
-        .header h1 {
-            color: #333;
-            font-size: 24px;
+
+        .logo {
+            font-family: 'Playfair Display', serif;
+            font-size: 28px;
+            font-weight: 800;
+            color: var(--primary);
+            text-decoration: none;
         }
-        
-        .header a {
-            color: #667eea;
+
+        .nav-links {
+            display: flex;
+            gap: 30px;
+            align-items: center;
+        }
+
+        .nav-links a {
+            color: var(--dark-text);
             text-decoration: none;
             font-weight: 600;
-            transition: color 0.2s;
+            transition: color 0.3s ease;
         }
-        
-        .header a:hover {
-            color: #764ba2;
+
+        .nav-links a:hover {
+            color: var(--accent);
         }
-        
-        .container-reteta {
+
+        /* Container */
+        .container {
             max-width: 900px;
             margin: 0 auto;
+            padding: 40px 20px;
         }
-        
-        .card-reteta {
-            background: white;
-            border-radius: 10px;
+
+        /* Back button */
+        .back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+            margin-bottom: 30px;
+            transition: all 0.3s ease;
+        }
+
+        .back-btn:hover {
+            color: var(--accent);
+            transform: translateX(-5px);
+        }
+
+        /* Recipe card */
+        .recipe-card {
+            background: var(--white);
+            border-radius: 16px;
             overflow: hidden;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            box-shadow: 0 10px 40px rgba(26, 71, 42, 0.1);
+            border: 1px solid var(--border-color);
         }
-        
-        .header-reteta {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+
+        .recipe-header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
             padding: 40px;
-            color: white;
+            color: var(--white);
+            text-align: center;
+            position: relative;
         }
-        
-        .header-reteta h1 {
-            font-size: 36px;
+
+        .recipe-header h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: 42px;
             margin-bottom: 15px;
+            font-weight: 800;
         }
-        
-        .info-header {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 20px;
-            margin-top: 20px;
-        }
-        
-        .info-item {
+
+        .recipe-meta-header {
             display: flex;
-            flex-direction: column;
-            gap: 5px;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 2px solid rgba(255, 255, 255, 0.2);
         }
-        
-        .info-label {
+
+        .meta-item {
+            text-align: center;
+        }
+
+        .meta-icon {
+            font-size: 24px;
+            margin-bottom: 8px;
+            color: var(--accent);
+        }
+
+        .meta-value {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .meta-label {
             font-size: 12px;
             opacity: 0.8;
-            text-transform: uppercase;
+            margin-top: 4px;
         }
-        
-        .info-value {
-            font-size: 18px;
-            font-weight: 600;
-        }
-        
-        .badge-dificultate {
-            display: inline-block;
-            padding: 6px 12px;
-            border-radius: 20px;
-            color: white;
-            font-size: 14px;
-            font-weight: 600;
-            width: fit-content;
-        }
-        
-        .autor-info {
-            background: rgba(0, 0, 0, 0.1);
-            padding: 15px;
-            border-radius: 5px;
-            margin-top: 20px;
+
+        .difficulty-badge {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            background: var(--accent);
+            color: var(--white);
+            border-radius: 25px;
+            font-weight: 700;
             font-size: 14px;
         }
-        
-        .body-reteta {
+
+        /* Recipe content */
+        .recipe-content {
             padding: 40px;
         }
-        
-        .section {
+
+        .recipe-section {
             margin-bottom: 40px;
         }
-        
-        .section h2 {
-            color: #333;
-            font-size: 24px;
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid #667eea;
-        }
-        
-        .descriere {
-            font-size: 16px;
-            line-height: 1.8;
-            color: #555;
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-        }
-        
-        .ingrediente-list {
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 8px;
-            line-height: 2;
-        }
-        
-        .ingrediente-list div {
-            color: #555;
-            font-size: 15px;
-            padding: 5px 0;
-            border-bottom: 1px solid #e0e0e0;
-        }
-        
-        .ingrediente-list div:last-child {
-            border-bottom: none;
-        }
-        
-        .ingrediente-list div:before {
-            content: "✓ ";
-            color: #667eea;
-            font-weight: bold;
-            margin-right: 10px;
-        }
-        
-        .mod-preparare {
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 8px;
-        }
-        
-        .pas {
-            margin-bottom: 20px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid #e0e0e0;
-        }
-        
-        .pas:last-child {
-            border-bottom: none;
+
+        .recipe-section:last-child {
             margin-bottom: 0;
-            padding-bottom: 0;
         }
-        
-        .pas-numar {
-            display: inline-block;
-            background: #667eea;
-            color: white;
-            width: 35px;
-            height: 35px;
-            border-radius: 50%;
-            text-align: center;
-            line-height: 35px;
-            font-weight: bold;
-            margin-right: 15px;
-            flex-shrink: 0;
+
+        .section-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 28px;
+            margin-bottom: 20px;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding-bottom: 15px;
+            border-bottom: 3px solid var(--accent);
         }
-        
-        .pas-text {
-            color: #555;
+
+        .section-title i {
+            color: var(--accent);
+        }
+
+        .description {
+            line-height: 1.8;
+            color: var(--light-text);
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+
+        .ingredients-list {
+            list-style: none;
+        }
+
+        .ingredients-list li {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .ingredients-list li:last-child {
+            border-bottom: none;
+        }
+
+        .ingredient-checkbox {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+            accent-color: var(--primary);
+        }
+
+        .ingredient-text {
+            flex: 1;
+            color: var(--light-text);
             font-size: 15px;
+        }
+
+        .ingredients-list li input:checked + .ingredient-text {
+            text-decoration: line-through;
+            color: #999;
+        }
+
+        .instructions-list {
+            counter-reset: step-counter;
+            list-style: none;
+        }
+
+        .instructions-list li {
+            counter-increment: step-counter;
+            padding: 20px;
+            margin-bottom: 15px;
+            background: var(--light-bg);
+            border-radius: 10px;
+            border-left: 4px solid var(--accent);
+            position: relative;
+            padding-left: 50px;
+        }
+
+        .instructions-list li::before {
+            content: counter(step-counter);
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 30px;
+            height: 30px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 14px;
+        }
+
+        .instructions-list li {
+            color: var(--light-text);
             line-height: 1.6;
         }
-        
-        .pas-content {
-            display: flex;
-            align-items: flex-start;
-        }
-        
-        .buttons {
+
+        .recipe-footer {
             display: flex;
             gap: 15px;
             margin-top: 30px;
+            padding-top: 30px;
+            border-top: 1px solid var(--border-color);
             flex-wrap: wrap;
         }
-        
-        .btn {
-            padding: 12px 25px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
+
+        .action-btn {
+            flex: 1;
+            padding: 15px;
             border: none;
-            border-radius: 5px;
+            border-radius: 10px;
+            font-weight: 700;
             cursor: pointer;
-            text-decoration: none;
-            font-weight: 600;
-            transition: transform 0.2s;
-            display: inline-block;
-        }
-        
-        .btn:hover {
-            transform: translateY(-2px);
-        }
-        
-        .btn-back {
-            background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);
-        }
-        
-        .btn-edit {
-            background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%);
-        }
-        
-        .btn-delete {
-            background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
-        }
-        
-        .btn-favorite {
-            background: linear-gradient(135deg, #e91e63 0%, #c2185b 100%);
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        
-        .btn-favorite.active {
-            background: linear-gradient(135deg, #ff6f00 0%, #e65100 100%);
-        }
-        
-        .favorite-icon {
-            font-size: 18px;
-        }
-        
-        /* Comentarii și Review */
-        .rating-section {
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            text-align: center;
-        }
-        
-        .rating-stats {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            gap: 20px;
-        }
-        
-        .rating-mediu {
-            font-size: 48px;
-            font-weight: bold;
-            color: #667eea;
-        }
-        
-        .rating-count {
+            transition: all 0.3s ease;
             font-size: 14px;
-            color: #666;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-decoration: none;
+            min-width: 150px;
         }
-        
-        .add-comment-form {
-            background: #f8f9fa;
+
+        .action-btn.primary {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+        }
+
+        .action-btn.primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(26, 71, 42, 0.2);
+        }
+
+        .action-btn.secondary {
+            background: var(--light-bg);
+            color: var(--primary);
+            border: 2px solid var(--border-color);
+        }
+
+        .action-btn.secondary:hover {
+            background: var(--border-color);
+        }
+
+        .action-btn.danger {
+            background: #ff6b6b;
+            color: var(--white);
+        }
+
+        .action-btn.danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(255, 107, 107, 0.2);
+        }
+
+        .author-info {
+            background: var(--light-bg);
             padding: 20px;
-            border-radius: 8px;
+            border-radius: 10px;
+            border-left: 4px solid var(--accent);
             margin-bottom: 30px;
         }
-        
-        .add-comment-form h3 {
-            color: #333;
-            margin-bottom: 20px;
-            font-size: 18px;
+
+        .author-info strong {
+            color: var(--primary);
         }
-        
-        .form-group {
-            margin-bottom: 20px;
-        }
-        
-        .form-group label {
-            display: block;
-            color: #333;
-            font-weight: 600;
-            margin-bottom: 8px;
-        }
-        
-        .rating-input {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-        
-        .rating-input input[type="radio"] {
-            display: none;
-        }
-        
-        .rating-input label {
-            display: flex;
-            align-items: center;
-            padding: 10px 15px;
-            background: white;
-            border: 2px solid #ddd;
-            border-radius: 5px;
-            cursor: pointer;
-            transition: all 0.2s;
-            margin-bottom: 0;
-        }
-        
-        .rating-input input[type="radio"]:checked + label {
-            background: #667eea;
-            color: white;
-            border-color: #667eea;
-        }
-        
-        #textComentariu {
-            width: 100%;
-            padding: 12px;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            font-family: Arial, sans-serif;
-            resize: vertical;
-            min-height: 100px;
-            font-size: 14px;
-        }
-        
-        .btn-submit {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        }
-        
-        .comentarii-list {
-            margin-top: 30px;
-        }
-        
-        .comentariu-item {
-            background: white;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 15px;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
-        }
-        
-        .comentariu-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: start;
-            margin-bottom: 10px;
-        }
-        
-        .comentariu-autor {
-            font-weight: 600;
-            color: #333;
-        }
-        
-        .comentariu-rating {
-            color: #ffc107;
-            font-size: 14px;
-        }
-        
-        .comentariu-data {
-            font-size: 12px;
-            color: #999;
-        }
-        
-        .comentariu-text {
-            color: #555;
-            line-height: 1.6;
-            margin-bottom: 10px;
-        }
-        
-        .comentariu-actions {
-            display: flex;
-            gap: 10px;
-            justify-content: flex-end;
-        }
-        
-        .btn-delete-comment {
-            background: #dc3545;
-            padding: 6px 12px;
-            font-size: 12px;
-            border: none;
-            color: white;
-            border-radius: 3px;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-        
-        .btn-delete-comment:hover {
-            background: #c82333;
-        }
-        
-        .mesaj-gol {
+
+        /* Footer */
+        footer {
+            background: var(--primary);
+            color: var(--white);
             text-align: center;
-            color: #999;
-            padding: 20px;
-            font-style: italic;
+            padding: 30px 20px;
+            margin-top: 60px;
         }
-        
-        .loading {
-            text-align: center;
-            color: #999;
-        }
-        
+
         @media (max-width: 768px) {
-            .header-reteta {
-                padding: 25px;
-            }
-            
-            .header-reteta h1 {
+            .recipe-header h1 {
                 font-size: 28px;
             }
-            
-            .info-header {
-                grid-template-columns: repeat(2, 1fr);
+
+            .recipe-meta-header {
+                gap: 15px;
             }
-            
-            .body-reteta {
+
+            .recipe-content {
                 padding: 20px;
             }
-            
-            .section h2 {
-                font-size: 20px;
+
+            .recipe-footer {
+                flex-direction: column;
+            }
+
+            .action-btn {
+                width: 100%;
+            }
+
+            .difficulty-badge {
+                top: 10px;
+                right: 10px;
+                font-size: 12px;
+                padding: 8px 16px;
             }
         }
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>Rețete</h1>
-        <div>
-            <a href="favorite.php" style="margin-right: 20px;">Favorite</a>
-            <a href="profil.php" style="margin-right: 20px;">Profilul Meu</a>
-            <a href="logout.php">Deconectare</a>
+    <!-- Header -->
+    <header>
+        <div class="header-content">
+            <a href="index.php" class="logo"><i class="fas fa-utensils"></i> RecipeHub</a>
+            <nav class="nav-links">
+                <a href="index.php">Acasă</a>
+                <a href="lista_retete.php">Rețete</a>
+                <?php if ($utilizator_logat): ?>
+                    <a href="adauga_reteta.php">Adauga Rețeta</a>
+                    <a href="profil.php">Profilul Meu</a>
+                    <a href="logout.php"><i class="fas fa-sign-out-alt"></i> Delogare</a>
+                <?php else: ?>
+                    <a href="login.php">Login</a>
+                <?php endif; ?>
+            </nav>
         </div>
-    </div>
-    
-    <div class="container-reteta">
-        <div class="card-reteta">
-            <div class="header-reteta">
+    </header>
+
+    <!-- Main Content -->
+    <div class="container">
+        <a href="lista_retete.php" class="back-btn"><i class="fas fa-arrow-left"></i> Înapoi la rețete</a>
+
+        <div class="recipe-card">
+            <!-- Recipe Header -->
+            <div class="recipe-header">
                 <h1><?php echo htmlspecialchars($reteta['titlu']); ?></h1>
                 
-                <div class="info-header">
-                    <div class="info-item">
-                        <span class="info-label">Timp Preparare</span>
-                        <span class="info-value"><?php echo $reteta['timp_preparare']; ?> minute</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Porții</span>
-                        <span class="info-value"><?php echo $reteta['portii']; ?></span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Dificultate</span>
-                        <span class="badge-dificultate" style="background-color: <?php echo getDificultateColor($reteta['dificultate']); ?>">
-                            <?php echo getDificultateText($reteta['dificultate']); ?>
-                        </span>
-                    </div>
+                <div class="difficulty-badge" style="background-color: <?php echo getDificultateColor($reteta['dificultate']); ?>">
+                    <i class="fas fa-star"></i> <?php echo ucfirst($reteta['dificultate']); ?>
                 </div>
-                
-                <div class="autor-info">
-                    Autor: <strong><?php echo htmlspecialchars($reteta['autor']); ?></strong>
-                    <br>
-                    Publicat: <?php echo date('d.m.Y', strtotime($reteta['data_creare'])); ?>
+
+                <div class="recipe-meta-header">
+                    <div class="meta-item">
+                        <div class="meta-icon"><i class="fas fa-clock"></i></div>
+                        <div class="meta-value"><?php echo htmlspecialchars($reteta['timp_preparare']); ?> min</div>
+                        <div class="meta-label">Timp de preparare</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-icon"><i class="fas fa-users"></i></div>
+                        <div class="meta-value"><?php echo htmlspecialchars($reteta['portii']); ?></div>
+                        <div class="meta-label">Porții</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-icon"><i class="fas fa-user-circle"></i></div>
+                        <div class="meta-value"><?php echo htmlspecialchars($reteta['autor']); ?></div>
+                        <div class="meta-label">Autor</div>
+                    </div>
                 </div>
             </div>
-            
-            <div class="body-reteta">
-                <div class="section">
-                    <h2>Descriere</h2>
-                    <div class="descriere">
-                        <?php echo nl2br(htmlspecialchars($reteta['descriere'])); ?>
+
+            <!-- Recipe Content -->
+            <div class="recipe-content">
+                <!-- Descriere -->
+                <div class="recipe-section">
+                    <div class="description">
+                        <strong><?php echo htmlspecialchars($reteta['descriere']); ?></strong>
                     </div>
                 </div>
-                
-                <div class="section">
-                    <h2>Ingrediente</h2>
-                    <div class="ingrediente-list">
-                        <?php
-                        $ingrediente_arr = array_filter(array_map('trim', explode("\n", $reteta['ingrediente'])));
-                        foreach ($ingrediente_arr as $ingrediente):
-                        ?>
-                            <div><?php echo htmlspecialchars($ingrediente); ?></div>
-                        <?php endforeach; ?>
-                    </div>
+
+                <!-- Autor info -->
+                <div class="author-info">
+                    <i class="fas fa-info-circle"></i> Rețeta creată de <strong><?php echo htmlspecialchars($reteta['autor']); ?></strong> pe 
+                    <strong><?php echo date('d M Y', strtotime($reteta['data_creare'])); ?></strong>
                 </div>
-                
-                <div class="section">
-                    <h2>Mod de Preparare</h2>
-                    <div class="mod-preparare">
-                        <?php
-                        $pasi_arr = array_filter(array_map('trim', explode("\n", $reteta['mod_preparare'])));
-                        $pas_numar = 1;
-                        foreach ($pasi_arr as $pas):
-                        ?>
-                            <div class="pas">
-                                <div class="pas-content">
-                                    <span class="pas-numar"><?php echo $pas_numar; ?></span>
-                                    <span class="pas-text"><?php echo htmlspecialchars($pas); ?></span>
-                                </div>
-                            </div>
-                        <?php
-                            $pas_numar++;
-                        endforeach;
-                        ?>
+
+                <!-- Ingrediente -->
+                <?php if (!empty($reteta['ingrediente'])): ?>
+                    <div class="recipe-section">
+                        <h2 class="section-title"><i class="fas fa-list"></i> Ingrediente</h2>
+                        <ul class="ingredients-list">
+                            <?php 
+                            $ingrediente_arr = explode("\n", $reteta['ingrediente']);
+                            foreach ($ingrediente_arr as $ingredient): 
+                                if (!empty(trim($ingredient))):
+                            ?>
+                                <li>
+                                    <input type="checkbox" class="ingredient-checkbox">
+                                    <span class="ingredient-text"><?php echo htmlspecialchars(trim($ingredient)); ?></span>
+                                </li>
+                            <?php 
+                                endif;
+                            endforeach; 
+                            ?>
+                        </ul>
                     </div>
-                </div>
-                
-                <div class="section">
-                    <h2>Comentarii și Review-uri</h2>
-                    
-                    <div class="rating-section">
-                        <div class="rating-stats">
-                            <span class="rating-mediu" id="ratingMediu">-</span>
-                            <span class="rating-count" id="totalRating">0 review-uri</span>
-                        </div>
+                <?php endif; ?>
+
+                <!-- Instrucțiuni -->
+                <?php if (!empty($reteta['mod_preparare'])): ?>
+                    <div class="recipe-section">
+                        <h2 class="section-title"><i class="fas fa-book"></i> Mod de Preparare</h2>
+                        <ol class="instructions-list">
+                            <?php 
+                            $instructiuni = explode("\n", $reteta['mod_preparare']);
+                            foreach ($instructiuni as $instructiune): 
+                                if (!empty(trim($instructiune))):
+                            ?>
+                                <li><?php echo htmlspecialchars(trim($instructiune)); ?></li>
+                            <?php 
+                                endif;
+                            endforeach; 
+                            ?>
+                        </ol>
                     </div>
-                    
-                    <div class="add-comment-form">
-                        <h3>Adauga un review</h3>
-                        <form id="formComentariu" onsubmit="adaugaComentariu(event, <?php echo $id_reteta; ?>)">
-                            <div class="form-group">
-                                <label>Rating:</label>
-                                <div class="rating-input">
-                                    <input type="radio" name="rating" value="5" id="star5" required>
-                                    <label for="star5">★★★★★ Excelent</label>
-                                    
-                                    <input type="radio" name="rating" value="4" id="star4">
-                                    <label for="star4">★★★★ Bun</label>
-                                    
-                                    <input type="radio" name="rating" value="3" id="star3">
-                                    <label for="star3">★★★ Mediu</label>
-                                    
-                                    <input type="radio" name="rating" value="2" id="star2">
-                                    <label for="star2">★★ Slab</label>
-                                    
-                                    <input type="radio" name="rating" value="1" id="star1">
-                                    <label for="star1">★ Foarte Slab</label>
-                                </div>
-                            </div>
-                            
-                            <div class="form-group">
-                                <label for="textComentariu">Comentariu:</label>
-                                <textarea id="textComentariu" name="text" placeholder="Spune-ne parerea ta despre rețetă..." required minlength="5" maxlength="500"></textarea>
-                            </div>
-                            
-                            <button type="submit" class="btn btn-submit">Trimite Review</button>
+                <?php endif; ?>
+
+                <!-- Action buttons -->
+                <div class="recipe-footer">
+                    <?php if ($utilizator_logat): ?>
+                        <form method="POST" style="flex: 1;">
+                            <input type="hidden" name="action" value="adauga_favorit">
+                            <button type="submit" class="action-btn secondary">
+                                <i class="fas fa-<?php echo $este_favorita ? 'heart' : 'heart-o'; ?>"></i>
+                                <?php echo $este_favorita ? 'Elimina din favorite' : 'Adauga la favorite'; ?>
+                            </button>
                         </form>
-                    </div>
-                    
-                    <div id="comentariiContainer" class="comentarii-list">
-                        <p class="loading">Se încarcă comentarii...</p>
-                    </div>
-                </div>
-                
-                <div class="buttons">
-                    <a href="lista_retete.php" class="btn btn-back">Înapoi la Lista</a>
-                    <button type="button" id="btnFavorite" class="btn btn-favorite <?php echo $este_favorita ? 'active' : ''; ?>" onclick="toggleFavorite(<?php echo $id_reteta; ?>)">
-                        <span class="favorite-icon">♥</span>
-                        <span id="favoriteText"><?php echo $este_favorita ? 'Șters din Favorite' : 'Adauga la Favorite'; ?></span>
-                    </button>
+                    <?php else: ?>
+                        <a href="login.php" class="action-btn secondary">
+                            <i class="fas fa-heart"></i> Adauga la favorite
+                        </a>
+                    <?php endif; ?>
+
                     <?php if ($este_autor): ?>
-                        <a href="editeaza_reteta.php?id=<?php echo $reteta['id']; ?>" class="btn btn-edit">Editează</a>
-                        <a href="sterge_reteta.php?id=<?php echo $reteta['id']; ?>" class="btn btn-delete" onclick="return confirm('Sigur ștergi rețeta?');">Șterge</a>
+                        <a href="editeaza_reteta.php?id=<?php echo $reteta['id']; ?>" class="action-btn primary">
+                            <i class="fas fa-edit"></i> Editare
+                        </a>
+                        <form method="POST" action="sterge_reteta.php" style="flex: 1;" onsubmit="return confirm('Ești sigur că vrei să ștergi această rețetă?');">
+                            <input type="hidden" name="id_reteta" value="<?php echo $reteta['id']; ?>">
+                            <button type="submit" class="action-btn danger">
+                                <i class="fas fa-trash"></i> Șterge
+                            </button>
+                        </form>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
     </div>
+
+    <!-- Footer -->
+    <footer>
+        <p>&copy; 2025 RecipeHub - Partajează-ți rețetele preferate</p>
+    </footer>
 </body>
-<script>
-function toggleFavorite(idReteta) {
-    const btn = document.getElementById('btnFavorite');
-    const isFavorite = btn.classList.contains('active');
-    const actiune = isFavorite ? 'sterge' : 'adauga';
-    
-    fetch('manage_favorite.php', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: 'id_reteta=' + idReteta + '&actiune=' + actiune
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            btn.classList.toggle('active');
-            const text = btn.classList.contains('active') ? 'Șters din Favorite' : 'Adauga la Favorite';
-            document.getElementById('favoriteText').textContent = text;
-        } else {
-            alert('Eroare: ' + (data.message || 'Nu s-a putut actualiza favoritul'));
-        }
-    })
-    .catch(error => {
-        console.error('Eroare:', error);
-        alert('Eroare la conectare');
-    });
-}
-
-// Încarcă comentarii la pagină load
-document.addEventListener('DOMContentLoaded', function() {
-    incarcarComentarii(<?php echo $id_reteta; ?>);
-});
-
-// Adauga comentariu
-function adaugaComentariu(event, idReteta) {
-    event.preventDefault();
-    
-    const rating = document.querySelector('input[name="rating"]:checked').value;
-    const text = document.getElementById('textComentariu').value;
-    
-    const formData = new FormData();
-    formData.append('id_reteta', idReteta);
-    formData.append('actiune', 'adauga');
-    formData.append('rating', rating);
-    formData.append('text', text);
-    
-    fetch('manage_comments.php', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert('Review adăugat cu succes!');
-            document.getElementById('formComentariu').reset();
-            incarcarComentarii(idReteta);
-        } else {
-            alert('Eroare: ' + data.message);
-        }
-    })
-    .catch(error => {
-        console.error('Eroare:', error);
-        alert('Eroare la conectare');
-    });
-}
-
-// Încarcă comentarii
-function incarcarComentarii(idReteta) {
-    const formData = new FormData();
-    formData.append('id_reteta', idReteta);
-    formData.append('actiune', 'incarca');
-    
-    fetch('manage_comments.php', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        const container = document.getElementById('comentariiContainer');
-        
-        if (data.success) {
-            // Actualizează rating-ul mediu
-            const ratingMediu = data.rating_mediu > 0 ? data.rating_mediu + '/5' : '-';
-            document.getElementById('ratingMediu').textContent = ratingMediu;
-            document.getElementById('totalRating').textContent = data.total_rating + ' review-uri';
-            
-            if (data.comentarii.length === 0) {
-                container.innerHTML = '<p class="mesaj-gol">Nu sunt comentarii încă. Fii primul care să comenteze!</p>';
-                return;
-            }
-            
-            let html = '';
-            data.comentarii.forEach(comentariu => {
-                const stele = '★'.repeat(comentariu.rating) + '☆'.repeat(5 - comentariu.rating);
-                const data_creare = new Date(comentariu.data_creare).toLocaleDateString('ro-RO');
-                
-                html += `
-                    <div class="comentariu-item">
-                        <div class="comentariu-header">
-                            <div>
-                                <div class="comentariu-autor">${comentariu.nume}</div>
-                                <div class="comentariu-rating">${stele}</div>
-                                <div class="comentariu-data">${data_creare}</div>
-                            </div>
-                        </div>
-                        <div class="comentariu-text">${comentariu.text}</div>
-                        <div class="comentariu-actions">
-                            <button class="btn-delete-comment" onclick="stergeComentariu(${comentariu.id}, ${idReteta})">Șterge</button>
-                        </div>
-                    </div>
-                `;
-            });
-            
-            container.innerHTML = html;
-        } else {
-            container.innerHTML = '<p class="mesaj-gol">Eroare la încărcarea comentariilor</p>';
-        }
-    })
-    .catch(error => {
-        console.error('Eroare:', error);
-    });
-}
-
-// Șterge comentariu
-function stergeComentariu(idComentariu, idReteta) {
-    if (!confirm('Sigur ștergi comentariul?')) return;
-    
-    const formData = new FormData();
-    formData.append('id_reteta', idReteta);
-    formData.append('actiune', 'sterge');
-    formData.append('id_comentariu', idComentariu);
-    
-    fetch('manage_comments.php', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            incarcarComentarii(idReteta);
-        } else {
-            alert('Eroare: ' + data.message);
-        }
-    })
-    .catch(error => {
-        console.error('Eroare:', error);
-        alert('Eroare la conectare');
-    });
-}
-</script>
 </html>

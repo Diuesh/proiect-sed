@@ -11,7 +11,7 @@ if (!($_SESSION['logat'] ?? false)) {
 }
 
 $id_utilizator = $_SESSION['id_utilizator'];
-$pagina = $_GET['pagina'] ?? 1;
+$pagina = (int)($_GET['pagina'] ?? 1);
 $per_pagina = 6;
 
 try {
@@ -40,11 +40,16 @@ try {
     $stmt_retete->execute([$id_utilizator, $per_pagina, $offset]);
     $retete = $stmt_retete->fetchAll();
     
+    // Contare favorite
+    $sql_fav = "SELECT COUNT(*) as total FROM favorite WHERE id_utilizator = ?";
+    $stmt_fav = $pdo->prepare($sql_fav);
+    $stmt_fav->execute([$id_utilizator]);
+    $total_favorite = $stmt_fav->fetch()['total'];
+    
 } catch (\PDOException $e) {
     die('Eroare bază de date: ' . $e->getMessage());
 }
 
-// Funcție pentru formatare dificultate
 function getDificultateColor($dificultate) {
     $culori = [
         'usoara' => '#28a745',
@@ -53,15 +58,6 @@ function getDificultateColor($dificultate) {
     ];
     return $culori[$dificultate] ?? '#6c757d';
 }
-
-// Funcție pentru formatare status
-function getStatusBadge($status) {
-    if ($status === 'publicata') {
-        return '<span style="background-color: #28a745; color: white; padding: 4px 8px; border-radius: 15px; font-size: 12px;">Publicata</span>';
-    } else {
-        return '<span style="background-color: #ffc107; color: #333; padding: 4px 8px; border-radius: 15px; font-size: 12px;">Nepublicata</span>';
-    }
-}
 ?>
 
 <!DOCTYPE html>
@@ -69,423 +65,590 @@ function getStatusBadge($status) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Profilul Meu - Rețetele Mele</title>
+    <title>Profilul Meu - RecipeHub</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
+
+        :root {
+            --primary: #1a472a;
+            --primary-light: #2d5a3d;
+            --accent: #e8743b;
+            --accent-light: #f5a96d;
+            --light-bg: #faf8f3;
+            --white: #ffffff;
+            --dark-text: #1a1a1a;
+            --light-text: #6b7280;
+            --border-color: #e5ddd0;
         }
-        
-        .header {
-            background: white;
-            padding: 15px 20px;
-            border-radius: 10px;
-            margin-bottom: 30px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--light-bg);
+            color: var(--dark-text);
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        /* Header */
+        header {
+            background: var(--white);
+            padding: 20px 0;
+            box-shadow: 0 2px 10px rgba(26, 71, 42, 0.08);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
-        
-        .header h1 {
-            color: #333;
-            font-size: 24px;
+
+        .logo {
+            font-family: 'Playfair Display', serif;
+            font-size: 28px;
+            font-weight: 800;
+            color: var(--primary);
+            text-decoration: none;
         }
-        
-        .header a {
-            color: #667eea;
+
+        .nav-links {
+            display: flex;
+            gap: 30px;
+            align-items: center;
+        }
+
+        .nav-links a {
+            color: var(--dark-text);
             text-decoration: none;
             font-weight: 600;
+            transition: color 0.3s ease;
         }
-        
+
+        .nav-links a:hover {
+            color: var(--accent);
+        }
+
+        .logout-btn {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            transition: all 0.3s ease;
+        }
+
+        .logout-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(26, 71, 42, 0.2);
+        }
+
+        /* Hero */
+        .hero {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--white);
+            margin-bottom: 40px;
+        }
+
+        .hero h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: 42px;
+            margin-bottom: 10px;
+            font-weight: 800;
+        }
+
+        /* Container */
         .container {
-            max-width: 1000px;
+            max-width: 1200px;
             margin: 0 auto;
+            padding: 0 20px 40px;
         }
-        
-        .profil-card {
-            background: white;
-            border-radius: 10px;
-            padding: 30px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
-            margin-bottom: 30px;
+
+        /* Profile section */
+        .profile-section {
+            background: var(--white);
+            border-radius: 16px;
+            padding: 40px;
+            margin-bottom: 40px;
+            box-shadow: 0 4px 15px rgba(26, 71, 42, 0.08);
+            border: 1px solid var(--border-color);
         }
-        
-        .profil-header {
+
+        .profile-header {
             display: flex;
             align-items: center;
             gap: 30px;
             margin-bottom: 30px;
-            border-bottom: 2px solid #f0f0f0;
             padding-bottom: 30px;
+            border-bottom: 2px solid var(--border-color);
         }
-        
-        .avatar {
-            width: 100px;
-            height: 100px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+
+        .profile-avatar {
+            width: 120px;
+            height: 120px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 40px;
-            color: white;
-            font-weight: bold;
+            color: var(--white);
+            font-size: 48px;
+            flex-shrink: 0;
+            box-shadow: 0 8px 20px rgba(26, 71, 42, 0.2);
         }
-        
-        .profil-info h2 {
-            color: #333;
-            font-size: 24px;
+
+        .profile-info h2 {
+            font-family: 'Playfair Display', serif;
+            font-size: 32px;
             margin-bottom: 8px;
+            color: var(--dark-text);
         }
-        
-        .profil-info p {
-            color: #666;
+
+        .profile-info p {
+            color: var(--light-text);
             font-size: 14px;
             margin-bottom: 5px;
         }
-        
+
         .stats {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
             gap: 20px;
-            margin-top: 20px;
+            margin-top: 30px;
         }
-        
-        .stat-item {
-            background: #f8f9fa;
-            padding: 15px;
-            border-radius: 8px;
+
+        .stat-box {
+            background: var(--light-bg);
+            padding: 20px;
+            border-radius: 12px;
             text-align: center;
+            border: 2px solid var(--border-color);
+            transition: all 0.3s ease;
         }
-        
+
+        .stat-box:hover {
+            border-color: var(--accent);
+            transform: translateY(-3px);
+        }
+
         .stat-number {
-            font-size: 28px;
-            font-weight: bold;
-            color: #667eea;
+            font-size: 32px;
+            font-weight: 800;
+            color: var(--accent);
+            margin-bottom: 5px;
         }
-        
+
         .stat-label {
-            color: #666;
-            font-size: 12px;
-            margin-top: 5px;
+            font-size: 13px;
+            color: var(--light-text);
+            font-weight: 600;
             text-transform: uppercase;
         }
-        
-        .retete-section h3 {
-            color: #333;
-            font-size: 22px;
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid #667eea;
-        }
-        
-        .grid-retete {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 20px;
+
+        /* Recipes grid */
+        .section-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 32px;
             margin-bottom: 30px;
-        }
-        
-        .card-reteta {
-            background: white;
-            border-radius: 10px;
-            overflow: hidden;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-            transition: transform 0.3s, box-shadow 0.3s;
+            color: var(--dark-text);
             display: flex;
-            flex-direction: column;
-        }
-        
-        .card-reteta:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-        }
-        
-        .card-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            padding: 20px;
-            color: white;
-        }
-        
-        .card-header h4 {
-            font-size: 16px;
-            margin-bottom: 10px;
-            text-overflow: ellipsis;
-            overflow: hidden;
-            white-space: nowrap;
-        }
-        
-        .card-info {
-            display: flex;
-            justify-content: space-between;
             align-items: center;
-            gap: 10px;
-            margin-top: 10px;
+            gap: 12px;
         }
-        
-        .card-body {
-            padding: 15px;
-            flex-grow: 1;
+
+        .section-title i {
+            color: var(--accent);
         }
-        
-        .card-body p {
-            color: #666;
-            font-size: 13px;
-            line-height: 1.6;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
+
+        .recipes-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+
+        .recipe-card {
+            background: var(--white);
+            border-radius: 16px;
             overflow: hidden;
+            box-shadow: 0 4px 15px rgba(26, 71, 42, 0.08);
+            border: 1px solid var(--border-color);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .recipe-card:hover {
+            transform: translateY(-12px);
+            box-shadow: 0 20px 50px rgba(26, 71, 42, 0.15);
+        }
+
+        .recipe-header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            padding: 20px;
+            color: var(--white);
+            position: relative;
+        }
+
+        .recipe-header h3 {
+            font-family: 'Playfair Display', serif;
+            font-size: 20px;
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+
+        .difficulty-badge {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            padding: 6px 12px;
+            background: var(--accent);
+            color: var(--white);
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .recipe-body {
+            padding: 20px;
+        }
+
+        .recipe-body p {
+            color: var(--light-text);
+            font-size: 13px;
+            line-height: 1.5;
             margin-bottom: 15px;
         }
-        
-        .info-row {
+
+        .recipe-meta {
             display: flex;
-            justify-content: space-between;
-            margin-bottom: 10px;
+            justify-content: space-around;
+            padding: 15px 0;
+            border-top: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 15px;
             font-size: 13px;
         }
-        
-        .info-label {
-            color: #999;
-            font-weight: 600;
+
+        .meta-item {
+            text-align: center;
+            flex: 1;
         }
-        
-        .info-value {
-            color: #333;
+
+        .meta-icon {
+            color: var(--accent);
+            margin-bottom: 4px;
         }
-        
-        .card-footer {
-            padding: 15px;
-            border-top: 1px solid #eee;
+
+        .meta-value {
+            font-weight: 700;
+            color: var(--dark-text);
+        }
+
+        .meta-label {
+            font-size: 11px;
+            color: var(--light-text);
+        }
+
+        .recipe-action {
             display: flex;
             gap: 10px;
         }
-        
-        .btn {
+
+        .recipe-action a,
+        .recipe-action button {
             flex: 1;
-            padding: 8px 15px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
+            padding: 10px;
             border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-weight: 600;
+            border-radius: 8px;
             text-align: center;
             text-decoration: none;
-            display: inline-block;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
             font-size: 12px;
-            transition: transform 0.2s;
         }
-        
-        .btn:hover {
+
+        .action-primary {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+        }
+
+        .action-primary:hover {
             transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(26, 71, 42, 0.2);
         }
-        
-        .btn-edit {
-            background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%);
+
+        .action-secondary {
+            background: var(--light-bg);
+            color: var(--primary);
+            border: 1px solid var(--border-color);
         }
-        
-        .btn-delete {
-            background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+
+        .action-secondary:hover {
+            background: var(--border-color);
         }
-        
-        .paginare {
+
+        .action-danger {
+            background: #ff6b6b;
+            color: var(--white);
+        }
+
+        .action-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(255, 107, 107, 0.2);
+        }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            background: var(--white);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+        }
+
+        .empty-state i {
+            font-size: 48px;
+            color: var(--accent);
+            margin-bottom: 20px;
+        }
+
+        .empty-state h3 {
+            font-family: 'Playfair Display', serif;
+            font-size: 24px;
+            margin-bottom: 10px;
+            color: var(--dark-text);
+        }
+
+        .empty-state p {
+            color: var(--light-text);
+            margin-bottom: 20px;
+        }
+
+        .add-recipe-btn {
+            display: inline-block;
+            padding: 12px 24px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            border-radius: 10px;
+            text-decoration: none;
+            font-weight: 700;
+            transition: all 0.3s ease;
+        }
+
+        .add-recipe-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(26, 71, 42, 0.2);
+        }
+
+        /* Pagination */
+        .pagination {
             display: flex;
             justify-content: center;
             gap: 10px;
-            margin-top: 30px;
+            margin-top: 40px;
             flex-wrap: wrap;
         }
-        
-        .paginare a,
-        .paginare span {
-            padding: 8px 12px;
-            background: white;
-            color: #667eea;
-            border: 1px solid #667eea;
-            border-radius: 5px;
+
+        .pagination a,
+        .pagination span {
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            color: var(--primary);
             text-decoration: none;
-            font-weight: 600;
-            transition: all 0.2s;
+            transition: all 0.3s ease;
         }
-        
-        .paginare a:hover {
-            background: #667eea;
-            color: white;
+
+        .pagination a:hover {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            border-color: var(--primary);
         }
-        
-        .paginare .activa {
-            background: #667eea;
-            color: white;
+
+        .pagination .active {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            border-color: var(--primary);
         }
-        
-        .mesaj-gol {
-            background: white;
-            padding: 40px;
+
+        /* Footer */
+        footer {
+            background: var(--primary);
+            color: var(--white);
             text-align: center;
-            border-radius: 10px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-            color: #666;
+            padding: 30px 20px;
+            margin-top: 60px;
         }
-        
-        .mesaj-gol h3 {
-            color: #333;
-            margin-bottom: 10px;
-        }
-        
-        .mesaj-gol a {
-            display: inline-block;
-            margin-top: 15px;
-            padding: 10px 25px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            text-decoration: none;
-            border-radius: 5px;
-            font-weight: 600;
-        }
-        
+
         @media (max-width: 768px) {
-            .profil-header {
+            .hero h1 {
+                font-size: 28px;
+            }
+
+            .profile-header {
                 flex-direction: column;
                 text-align: center;
-                gap: 15px;
             }
-            
+
+            .recipes-grid {
+                grid-template-columns: 1fr;
+            }
+
             .stats {
-                grid-template-columns: 1fr;
+                grid-template-columns: repeat(2, 1fr);
             }
-            
-            .grid-retete {
-                grid-template-columns: 1fr;
+
+            .nav-links {
+                gap: 15px;
             }
         }
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>Profilul Meu</h1>
-        <div>
-            <a href="favorite.php" style="margin-right: 20px;">Rețete Favorite</a>
-            <a href="lista_retete.php" style="margin-right: 20px;">Înapoi la Rețete</a>
-            <a href="login.php?logout=1" style="color: #dc3545;">Deconectare</a>
+    <!-- Header -->
+    <header>
+        <div class="header-content">
+            <a href="index.php" class="logo"><i class="fas fa-utensils"></i> RecipeHub</a>
+            <nav class="nav-links">
+                <a href="index.php">Acasă</a>
+                <a href="lista_retete.php">Rețete</a>
+                <a href="adauga_reteta.php">Adauga Rețeta</a>
+                <a href="profil.php">Profilul Meu</a>
+                <a href="logout.php" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Delogare</a>
+            </nav>
         </div>
+    </header>
+
+    <!-- Hero -->
+    <div class="hero">
+        <h1><i class="fas fa-user-circle"></i> Profilul Meu</h1>
     </div>
-    
+
+    <!-- Main Content -->
     <div class="container">
-        <div class="profil-card">
-            <div class="profil-header">
-                <div class="avatar">
-                    <?php echo strtoupper(substr($utilizator['nume'], 0, 1)); ?>
+        <!-- Profile Section -->
+        <div class="profile-section">
+            <div class="profile-header">
+                <div class="profile-avatar">
+                    <i class="fas fa-user"></i>
                 </div>
-                <div class="profil-info">
+                <div class="profile-info">
                     <h2><?php echo htmlspecialchars($utilizator['nume']); ?></h2>
-                    <p><strong>Email:</strong> <?php echo htmlspecialchars($utilizator['email']); ?></p>
-                    <p><strong>Membru din:</strong> <?php echo date('d.m.Y', strtotime($utilizator['data_creare'])); ?></p>
-                    
-                    <div class="stats">
-                        <div class="stat-item">
-                            <div class="stat-number"><?php echo $total_retete; ?></div>
-                            <div class="stat-label">Rețete</div>
-                        </div>
-                        <div class="stat-item">
-                            <div class="stat-number"><?php echo count(array_filter($retete, function($r) { return $r['status'] === 'publicata'; })); ?></div>
-                            <div class="stat-label">Publicate</div>
-                        </div>
-                        <div class="stat-item">
-                            <div class="stat-number"><?php echo count(array_filter($retete, function($r) { return $r['status'] === 'nepublicata'; })); ?></div>
-                            <div class="stat-label">Nepublicate</div>
-                        </div>
-                    </div>
+                    <p><i class="fas fa-envelope"></i> <?php echo htmlspecialchars($utilizator['email']); ?></p>
+                    <p><i class="fas fa-calendar"></i> Membru din <?php echo date('d M Y', strtotime($utilizator['data_inregistrare'] ?? date('Y-m-d'))); ?></p>
+                </div>
+            </div>
+
+            <!-- Statistics -->
+            <div class="stats">
+                <div class="stat-box">
+                    <div class="stat-number"><?php echo $total_retete; ?></div>
+                    <div class="stat-label"><i class="fas fa-book"></i> Rețete</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number"><?php echo $total_favorite; ?></div>
+                    <div class="stat-label"><i class="fas fa-heart"></i> Favorite</div>
+                </div>
+                <div class="stat-box">
+                    <a href="resetare_parola.php" style="text-decoration: none; color: inherit; display: flex; flex-direction: column; height: 100%; justify-content: center;">
+                        <div><i class="fas fa-key" style="color: var(--accent); font-size: 20px;"></i></div>
+                        <div class="stat-label" style="cursor: pointer;">Schimbă Parola</div>
+                    </a>
                 </div>
             </div>
         </div>
-        
-        <div class="profil-card">
-            <div class="retete-section">
-                <h3>Rețetele Mele</h3>
-                
-                <?php if (count($retete) > 0): ?>
-                    <div class="grid-retete">
-                        <?php foreach ($retete as $reteta): ?>
-                            <div class="card-reteta">
-                                <div class="card-header">
-                                    <h4><?php echo htmlspecialchars($reteta['titlu']); ?></h4>
-                                    <div class="card-info">
-                                        <span style="font-size: 11px; opacity: 0.8;">
-                                            <?php echo date('d.m.Y', strtotime($reteta['data_creare'])); ?>
-                                        </span>
-                                        <?php echo getStatusBadge($reteta['status']); ?>
-                                    </div>
+
+        <!-- Recipes Section -->
+        <h2 class="section-title"><i class="fas fa-scroll"></i> Rețetele Mele</h2>
+
+        <?php if (!empty($retete)): ?>
+            <div class="recipes-grid">
+                <?php foreach ($retete as $reteta): ?>
+                    <div class="recipe-card">
+                        <div class="recipe-header">
+                            <h3><?php echo htmlspecialchars($reteta['titlu']); ?></h3>
+                            <div class="difficulty-badge" style="background-color: <?php echo getDificultateColor($reteta['dificultate']); ?>">
+                                <?php echo ucfirst($reteta['dificultate']); ?>
+                            </div>
+                        </div>
+                        <div class="recipe-body">
+                            <p><?php echo htmlspecialchars(substr($reteta['descriere'], 0, 80)); ?>...</p>
+                            <div class="recipe-meta">
+                                <div class="meta-item">
+                                    <div class="meta-icon"><i class="fas fa-clock"></i></div>
+                                    <div class="meta-value"><?php echo htmlspecialchars($reteta['timp_preparare']); ?> min</div>
+                                    <div class="meta-label">Timp</div>
                                 </div>
-                                
-                                <div class="card-body">
-                                    <p><?php echo htmlspecialchars(substr($reteta['descriere'], 0, 80)) . '...'; ?></p>
-                                    
-                                    <div class="info-row">
-                                        <span class="info-label">Timp:</span>
-                                        <span class="info-value"><?php echo $reteta['timp_preparare']; ?> min</span>
-                                    </div>
-                                    <div class="info-row">
-                                        <span class="info-label">Porții:</span>
-                                        <span class="info-value"><?php echo $reteta['portii']; ?></span>
-                                    </div>
-                                    <div class="info-row">
-                                        <span class="info-label">Dificultate:</span>
-                                        <span class="info-value" style="color: <?php echo getDificultateColor($reteta['dificultate']); ?>; font-weight: bold;">
-                                            <?php echo ucfirst($reteta['dificultate']); ?>
-                                        </span>
-                                    </div>
-                                </div>
-                                
-                                <div class="card-footer">
-                                    <a href="vizualizare_reteta.php?id=<?php echo $reteta['id']; ?>" class="btn">Vizualizează</a>
-                                    <a href="editeaza_reteta.php?id=<?php echo $reteta['id']; ?>" class="btn btn-edit">Editează</a>
-                                    <a href="sterge_reteta.php?id=<?php echo $reteta['id']; ?>" class="btn btn-delete" onclick="return confirm('Sigur ștergi rețeta?');">Șterge</a>
+                                <div class="meta-item">
+                                    <div class="meta-icon"><i class="fas fa-users"></i></div>
+                                    <div class="meta-value"><?php echo htmlspecialchars($reteta['portii']); ?></div>
+                                    <div class="meta-label">Porții</div>
                                 </div>
                             </div>
-                        <?php endforeach; ?>
-                    </div>
-                    
-                    <?php if ($total_pagini > 1): ?>
-                        <div class="paginare">
-                            <?php if ($pagina > 1): ?>
-                                <a href="profil.php?pagina=1">Primul</a>
-                                <a href="profil.php?pagina=<?php echo $pagina - 1; ?>">Anterior</a>
-                            <?php endif; ?>
-                            
-                            <?php for ($i = 1; $i <= $total_pagini; $i++): ?>
-                                <?php if ($i === (int)$pagina): ?>
-                                    <span class="activa"><?php echo $i; ?></span>
-                                <?php else: ?>
-                                    <a href="profil.php?pagina=<?php echo $i; ?>"><?php echo $i; ?></a>
-                                <?php endif; ?>
-                            <?php endfor; ?>
-                            
-                            <?php if ($pagina < $total_pagini): ?>
-                                <a href="profil.php?pagina=<?php echo $pagina + 1; ?>">Următor</a>
-                                <a href="profil.php?pagina=<?php echo $total_pagini; ?>">Ultimul</a>
-                            <?php endif; ?>
+                            <div class="recipe-action">
+                                <a href="vizualizare_reteta.php?id=<?php echo $reteta['id']; ?>" class="action-primary"><i class="fas fa-eye"></i> Vezi</a>
+                                <a href="editeaza_reteta.php?id=<?php echo $reteta['id']; ?>" class="action-secondary"><i class="fas fa-edit"></i> Edit</a>
+                            </div>
                         </div>
-                    <?php endif; ?>
-                <?php else: ?>
-                    <div class="mesaj-gol">
-                        <h3>Nu ai adăugat rețete încă</h3>
-                        <p>Încearcă să adaugi prima ta rețetă și apare aici!</p>
-                        <a href="adauga_reteta.php">Adaugă Rețetă</a>
                     </div>
-                <?php endif; ?>
+                <?php endforeach; ?>
             </div>
-        </div>
+
+            <!-- Pagination -->
+            <?php if ($total_pagini > 1): ?>
+                <div class="pagination">
+                    <?php if ($pagina > 1): ?>
+                        <a href="?pagina=1"><i class="fas fa-chevron-left"></i> Primul</a>
+                        <a href="?pagina=<?php echo $pagina - 1; ?>"><i class="fas fa-chevron-left"></i> Anterior</a>
+                    <?php endif; ?>
+
+                    <?php
+                    $start = max(1, $pagina - 2);
+                    $end = min($total_pagini, $pagina + 2);
+                    for ($i = $start; $i <= $end; $i++):
+                    ?>
+                        <?php if ($i === $pagina): ?>
+                            <span class="active"><?php echo $i; ?></span>
+                        <?php else: ?>
+                            <a href="?pagina=<?php echo $i; ?>"><?php echo $i; ?></a>
+                        <?php endif; ?>
+                    <?php endfor; ?>
+
+                    <?php if ($pagina < $total_pagini): ?>
+                        <a href="?pagina=<?php echo $pagina + 1; ?>">Următorul <i class="fas fa-chevron-right"></i></a>
+                        <a href="?pagina=<?php echo $total_pagini; ?>">Ultimul <i class="fas fa-chevron-right"></i></a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        <?php else: ?>
+            <div class="empty-state">
+                <i class="fas fa-inbox"></i>
+                <h3>Nu ai nicio rețetă încă</h3>
+                <p>Începe să-ți partajezi rețetele preferate cu comunitatea!</p>
+                <a href="adauga_reteta.php" class="add-recipe-btn"><i class="fas fa-plus"></i> Adauga Prima Rețetă</a>
+            </div>
+        <?php endif; ?>
     </div>
+
+    <!-- Footer -->
+    <footer>
+        <p>&copy; 2025 RecipeHub - Partajează-ți rețetele preferate</p>
+    </footer>
 </body>
 </html>

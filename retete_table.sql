@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS lista_retete (
     ingrediente TEXT NOT NULL,
     mod_preparare TEXT NOT NULL,
     timp_preparare INT,
-    porcii INT,
+    portii INT,
     dificultate ENUM('usoara', 'medie', 'grea') DEFAULT 'medie',
     id_utilizator INT NOT NULL,
     data_creare TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
