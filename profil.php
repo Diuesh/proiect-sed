@@ -609,8 +609,10 @@ function getDificultateColor($dificultate) {
                     <div class="stat-label"><i class="fas fa-book"></i> Rețete</div>
                 </div>
                 <div class="stat-box">
-                    <div class="stat-number"><?php echo $total_favorite; ?></div>
-                    <div class="stat-label"><i class="fas fa-heart"></i> Favorite</div>
+                    <a href="favorite.php" style="text-decoration: none; color: inherit; display: flex; flex-direction: column; height: 100%; justify-content: center;">
+                        <div class="stat-number"><?php echo $total_favorite; ?></div>
+                        <div class="stat-label" style="cursor: pointer;"><i class="fas fa-heart"></i> Favorite</div>
+                    </a>
                 </div>
                 <div class="stat-box">
                     <a href="resetare_parola.php" style="text-decoration: none; color: inherit; display: flex; flex-direction: column; height: 100%; justify-content: center;">

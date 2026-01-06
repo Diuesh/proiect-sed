@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             // Inserare rețetă
-            $sql = "INSERT INTO lista_retete (titlu, descriere, ingrediente, mod_preparare, timp_preparare, portii, dificultate, id_utilizator, data_criere) 
+            $sql = "INSERT INTO lista_retete (titlu, descriere, ingrediente, mod_preparare, timp_preparare, portii, dificultate, id_utilizator, data_creare) 
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())";
             $stmt = $pdo->prepare($sql);
             $stmt->execute([$titlu, $descriere, $ingrediente, $mod_preparare, $timp_preparare, $portii, $dificultate, $id_utilizator]);

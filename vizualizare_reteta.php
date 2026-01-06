@@ -54,7 +54,7 @@ try {
 }
 
 // Procesare adăugare în favorite
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) === 'adauga_favorit') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'adauga_favorit') {
     if (!$utilizator_logat) {
         header('Location: login.php');
         exit;
@@ -531,6 +531,7 @@ function getDificultateColor($dificultate) {
                 <a href="index.php">Acasă</a>
                 <a href="lista_retete.php">Rețete</a>
                 <?php if ($utilizator_logat): ?>
+                    <a href="favorite.php"><i class="fas fa-heart"></i> Favorite</a>
                     <a href="adauga_reteta.php">Adauga Rețeta</a>
                     <a href="profil.php">Profilul Meu</a>
                     <a href="logout.php"><i class="fas fa-sign-out-alt"></i> Delogare</a>

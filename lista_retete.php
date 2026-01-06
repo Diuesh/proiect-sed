@@ -562,6 +562,7 @@ function getDificultateColor($dificultate) {
             <nav class="nav-links">
                 <a href="index.php">Acasă</a>
                 <a href="lista_retete.php">Rețete</a>
+                <a href="favorite.php"><i class="fas fa-heart"></i> Favorite</a>
                 <a href="adauga_reteta.php">Adauga Rețeta</a>
                 <a href="profil.php">Profilul Meu</a>
                 <a href="logout.php" class="logout-btn"><i class="fas fa-sign-out-alt"></i> Delogare</a>
