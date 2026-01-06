@@ -120,10 +120,57 @@ function getDificultateColor($dificultate) {
             --border-color: #e5ddd0;
         }
 
+        @keyframes gradientShift {
+            0% {
+                background: linear-gradient(135deg, #fef5e7 0%, #f9e4c8 50%, #f5dbb8 100%);
+                background-position: 0% 0%;
+            }
+            50% {
+                background: linear-gradient(225deg, #fef5e7 0%, #f9e4c8 50%, #f5dbb8 100%);
+                background-position: 100% 100%;
+            }
+            100% {
+                background: linear-gradient(135deg, #fef5e7 0%, #f9e4c8 50%, #f5dbb8 100%);
+                background-position: 0% 0%;
+            }
+        }
+
         body {
             font-family: 'Poppins', sans-serif;
-            background-color: var(--light-bg);
+            background: linear-gradient(135deg, #fef5e7 0%, #f9e4c8 50%, #f5dbb8 100%);
+            background-size: 200% 200%;
+            background-attachment: fixed;
+            animation: gradientShift 15s ease-in-out infinite;
             color: var(--dark-text);
+            position: relative;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: 
+                radial-gradient(circle at 20% 30%, rgba(232, 116, 59, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(26, 71, 42, 0.05) 0%, transparent 50%);
+            animation: floatingLights 12s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        @keyframes floatingLights {
+            0%, 100% {
+                background-image: 
+                    radial-gradient(circle at 20% 30%, rgba(232, 116, 59, 0.08) 0%, transparent 50%),
+                    radial-gradient(circle at 80% 70%, rgba(26, 71, 42, 0.05) 0%, transparent 50%);
+            }
+            50% {
+                background-image: 
+                    radial-gradient(circle at 25% 35%, rgba(232, 116, 59, 0.12) 0%, transparent 50%),
+                    radial-gradient(circle at 75% 65%, rgba(26, 71, 42, 0.08) 0%, transparent 50%);
+            }
         }
 
         html {
